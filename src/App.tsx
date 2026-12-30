@@ -2,9 +2,9 @@
 import { useMemo, useState } from "react";
 import {
   BookOpen, Search, Globe2, Map, History, Volume2,
-  Bookmark, PlusCircle, Menu, X, ShieldCheck
+  Bookmark, PlusCircle, Menu, X, ShieldCheck, Filter
 } from "lucide-react";
-import { entries } from "./data";
+import { entries, type Entry, type EntryCategory } from "./data";
 
 type Section =
   | "home"
@@ -15,23 +15,63 @@ type Section =
   | "favorites"
   | "contribute";
 
+const categories: EntryCategory[] = [
+  "Diretta",
+  "Articolata",
+  "Dialettale",
+  "Variante locale"
+];
+
 export default function App() {
   const [section, setSection] = useState<Section>("home");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [saved, setSaved] = useState<string[]>([]);
   const [showMenu, setShowMenu] = useState(false);
+  const [category, setCategory] = useState("");
+  const [region, setRegion] = useState("");
+  const [province, setProvince] = useState("");
+  const [locality, setLocality] = useState("");
   const [proposal, setProposal] = useState({
     expression: "",
     language: "",
     country: "",
+    region: "",
     meaning: "",
     source: ""
   });
   const [sent, setSent] = useState(false);
 
+  const regions = useMemo(
+    () => [...new Set(entries.map(e => e.region).filter(Boolean))].sort(),
+    []
+  );
+
+  const provinces = useMemo(
+    () => [...new Set(
+      entries
+        .filter(e => !region || e.region === region)
+        .map(e => e.province)
+        .filter(Boolean)
+    )].sort(),
+    [region]
+  );
+
+  const localities = useMemo(
+    () => [...new Set(
+      entries
+        .filter(e =>
+          (!region || e.region === region) &&
+          (!province || e.province === province)
+        )
+        .map(e => e.locality)
+        .filter(Boolean)
+    )].sort(),
+    [region, province]
+  );
+
   const filtered = useMemo(() => {
-    const q = query.toLowerCase();
+    const q = query.trim().toLowerCase();
 
     return entries.filter(e => {
       const searchable = [
@@ -39,6 +79,8 @@ export default function App() {
         e.language,
         e.country,
         e.region,
+        e.province,
+        e.locality,
         e.category,
         e.meaning,
         e.context,
@@ -48,17 +90,21 @@ export default function App() {
       ].some(v => (v || "").toLowerCase().includes(q));
 
       if (!searchable) return false;
+      if (category && e.category !== category) return false;
+      if (region && e.region !== region) return false;
+      if (province && e.province !== province) return false;
+      if (locality && e.locality !== locality) return false;
 
       if (section === "favorites") {
         return saved.includes(e.id);
       }
 
       if (section === "regions") {
-        return e.country.toLowerCase() === "italia";
+        return e.country === "Italia";
       }
 
       if (section === "world") {
-        return e.country.toLowerCase() !== "italia";
+        return e.country !== "Italia";
       }
 
       if (section === "history") {
@@ -67,7 +113,10 @@ export default function App() {
 
       return true;
     });
-  }, [query, section, saved]);
+  }, [
+    query, category, region, province, locality,
+    section, saved
+  ]);
 
   const active = entries.find(e => e.id === selected);
 
@@ -87,10 +136,25 @@ export default function App() {
     );
   }
 
+  function resetFilters() {
+    setQuery("");
+    setCategory("");
+    setRegion("");
+    setProvince("");
+    setLocality("");
+  }
+
   function statusLabel(status: string) {
     if (status === "verified") return "VERIFICATA";
     if (status === "pending") return "IN REVISIONE";
     return "NON VERIFICATA";
+  }
+
+  function openSection(next: Section) {
+    setSection(next);
+    setSelected(null);
+    setShowMenu(false);
+    resetFilters();
   }
 
   return (
@@ -113,11 +177,7 @@ export default function App() {
           <button
             key={id}
             className={`nav-item ${section === id ? "active" : ""}`}
-            onClick={() => {
-              setSection(id);
-              setSelected(null);
-              setShowMenu(false);
-            }}
+            onClick={() => openSection(id)}
           >
             <Icon size={17} />
             {label}
@@ -150,13 +210,13 @@ export default function App() {
                 <div className="eyebrow">LINGUA · STORIA · CULTURA</div>
                 <h1>Le parole hanno<br /><em>una storia.</em></h1>
                 <p>
-                  Un archivio internazionale dedicato alle espressioni
-                  blasfeme, alle imprecazioni e al linguaggio popolare
-                  nelle culture del mondo.
+                  Un archivio linguistico dedicato alle bestemmie
+                  esplicite, alle forme articolate e alle varianti
+                  dialettali delle culture del mondo.
                 </p>
                 <button
                   className="gold-button"
-                  onClick={() => setSection("encyclopedia")}
+                  onClick={() => openSection("encyclopedia")}
                 >
                   ESPLORA L'ENCICLOPEDIA <span>↗</span>
                 </button>
@@ -166,9 +226,9 @@ export default function App() {
               <div className="section-head">
                 <div>
                   <div className="eyebrow">IL PATRIMONIO LINGUISTICO</div>
-                  <h2>Esplora per categoria</h2>
+                  <h2>Esplora l'archivio</h2>
                 </div>
-                <span className="muted">EDIZIONE 01</span>
+                <span className="muted">{entries.length} VOCI</span>
               </div>
 
               <div className="feature-grid">
@@ -176,19 +236,19 @@ export default function App() {
                   {
                     icon: BookOpen,
                     title: "Enciclopedia",
-                    desc: "Voci, significati e varianti",
+                    desc: "Tutte le espressioni",
                     go: "encyclopedia" as Section
                   },
                   {
                     icon: Map,
                     title: "Italia e dialetti",
-                    desc: "Territori e tradizioni locali",
+                    desc: "Regioni e territori",
                     go: "regions" as Section
                   },
                   {
                     icon: Globe2,
                     title: "Mondo",
-                    desc: "Lingue e culture internazionali",
+                    desc: "Lingue internazionali",
                     go: "world" as Section
                   },
                   {
@@ -201,7 +261,7 @@ export default function App() {
                   <button
                     className="feature"
                     key={title}
-                    onClick={() => setSection(go)}
+                    onClick={() => openSection(go)}
                   >
                     <Icon />
                     <b>{title}</b>
@@ -212,10 +272,10 @@ export default function App() {
               </div>
 
               <div className="notice">
-                <b>Un archivio collaborativo, una responsabilità condivisa.</b>
+                <b>Un archivio linguistico documentato.</b>
                 <span>
-                  Ogni contributo può arricchire la raccolta. Le voci
-                  vengono distinte tra verificate e non ancora verificate.
+                  Le voci vengono accompagnate da informazioni
+                  geografiche, linguistiche e fonti consultabili.
                 </span>
               </div>
             </>
@@ -232,14 +292,14 @@ export default function App() {
                 <div className="panel form-panel">
                   <h3>Proponi una nuova voce</h3>
                   <p>
-                    Inserisci informazioni attendibili. Le proposte
-                    saranno sottoposte a revisione prima della pubblicazione.
+                    Segnala un'espressione e indica il territorio
+                    e una fonte utile alla verifica.
                   </p>
 
                   {sent ? (
                     <div className="success">
                       Proposta compilata. L'invio al sistema editoriale
-                      sarà disponibile quando collegheremo il backend.
+                      sarà disponibile dopo il collegamento del backend.
                     </div>
                   ) : (
                     <form
@@ -249,7 +309,7 @@ export default function App() {
                       }}
                     >
                       <label>
-                        Espressione
+                        Espressione completa
                         <input
                           required
                           value={proposal.expression}
@@ -264,7 +324,7 @@ export default function App() {
 
                       <div className="two">
                         <label>
-                          Lingua
+                          Lingua o dialetto
                           <input
                             required
                             value={proposal.language}
@@ -290,6 +350,19 @@ export default function App() {
                           />
                         </label>
                       </div>
+
+                      <label>
+                        Regione o territorio
+                        <input
+                          value={proposal.region}
+                          onChange={e =>
+                            setProposal({
+                              ...proposal,
+                              region: e.target.value
+                            })
+                          }
+                        />
+                      </label>
 
                       <label>
                         Significato e contesto
@@ -329,11 +402,80 @@ export default function App() {
                   <div className="searchbox">
                     <Search size={18} />
                     <input
-                      placeholder="Cerca espressioni, lingue, paesi, significati..."
+                      placeholder="Cerca espressioni, lingue, territori..."
                       value={query}
                       onChange={e => setQuery(e.target.value)}
                     />
                     <span>{filtered.length} RISULTATI</span>
+                  </div>
+
+                  <div className="panel" style={{ marginTop: 18, padding: 18 }}>
+                    <div className="eyebrow">
+                      <Filter size={14} /> FILTRA L'ARCHIVIO
+                    </div>
+
+                    <label>
+                      Categoria
+                      <select
+                        value={category}
+                        onChange={e => setCategory(e.target.value)}
+                      >
+                        <option value="">Tutte le categorie</option>
+                        {categories.map(c => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label>
+                      Regione
+                      <select
+                        value={region}
+                        onChange={e => {
+                          setRegion(e.target.value);
+                          setProvince("");
+                          setLocality("");
+                        }}
+                      >
+                        <option value="">Tutte le regioni</option>
+                        {regions.map(r => (
+                          <option key={r} value={r}>{r}</option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label>
+                      Provincia
+                      <select
+                        value={province}
+                        onChange={e => {
+                          setProvince(e.target.value);
+                          setLocality("");
+                        }}
+                      >
+                        <option value="">Tutte le province</option>
+                        {provinces.map(p => (
+                          <option key={p} value={p}>{p}</option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label>
+                      Località
+                      <select
+                        value={locality}
+                        onChange={e => setLocality(e.target.value)}
+                      >
+                        <option value="">Tutte le località</option>
+                        {localities.map(l => (
+                          <option key={l} value={l}>{l}</option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <button className="outline-button" onClick={resetFilters}>
+                      AZZERA FILTRI
+                    </button>
                   </div>
 
                   <div className="entry-list">
@@ -347,9 +489,11 @@ export default function App() {
                           <div className="entry-meta">
                             {e.language} · {e.country}
                             {e.region ? ` · ${e.region}` : ""}
+                            {e.province ? ` · ${e.province}` : ""}
                           </div>
                           <h3>{e.expression}</h3>
                           <p>{e.meaning}</p>
+                          <small>{e.category.toUpperCase()}</small>
                         </div>
                         <span className={`status ${e.status}`}>
                           {statusLabel(e.status)}
@@ -359,8 +503,8 @@ export default function App() {
 
                     {filtered.length === 0 && (
                       <div className="empty">
-                        Nessuna voce corrispondente. L'archivio è ancora
-                        in fase di popolamento.
+                        Nessuna voce corrispondente.
+                        L'archivio è in fase di popolamento.
                       </div>
                     )}
                   </div>
@@ -394,16 +538,16 @@ export default function App() {
                 <div className="entry-meta">
                   {active.language} · {active.country}
                   {active.region ? ` · ${active.region}` : ""}
+                  {active.province ? ` · ${active.province}` : ""}
+                  {active.locality ? ` · ${active.locality}` : ""}
                 </div>
 
                 <p>{active.meaning}</p>
 
-                {active.literalTranslation && (
-                  <div className="detail-row">
-                    <b>Traduzione letterale</b>
-                    <span>{active.literalTranslation}</span>
-                  </div>
-                )}
+                <div className="detail-row">
+                  <b>Categoria</b>
+                  <span>{active.category}</span>
+                </div>
 
                 {active.pronunciation && (
                   <div className="detail-row">
@@ -412,16 +556,23 @@ export default function App() {
                   </div>
                 )}
 
+                {active.literalTranslation && (
+                  <div className="detail-row">
+                    <b>Traduzione letterale</b>
+                    <span>{active.literalTranslation}</span>
+                  </div>
+                )}
+
                 {active.context && (
                   <div className="detail-row">
-                    <b>Contesto culturale</b>
+                    <b>Contesto</b>
                     <span>{active.context}</span>
                   </div>
                 )}
 
                 {active.etymology && (
                   <div className="detail-row">
-                    <b>Etimologia e storia</b>
+                    <b>Etimologia</b>
                     <span>{active.etymology}</span>
                   </div>
                 )}
@@ -432,11 +583,6 @@ export default function App() {
                     <span>{active.variants.join(" · ")}</span>
                   </div>
                 )}
-
-                <div className="detail-row">
-                  <b>Categoria</b>
-                  <span>{active.category}</span>
-                </div>
 
                 <div className="detail-row">
                   <b>Stato editoriale</b>
@@ -459,28 +605,14 @@ export default function App() {
 
                 {active.sourceUrl && (
                   <div className="detail-row">
-                    <b>Collegamento alla fonte</b>
+                    <b>Documentazione</b>
                     <a
                       href={active.sourceUrl}
                       target="_blank"
                       rel="noreferrer"
                     >
-                      Consulta la documentazione ↗
+                      Consulta la fonte ↗
                     </a>
-                  </div>
-                )}
-
-                {active.dateAdded && (
-                  <div className="detail-row">
-                    <b>Inserita il</b>
-                    <span>{active.dateAdded}</span>
-                  </div>
-                )}
-
-                {active.lastReviewed && (
-                  <div className="detail-row">
-                    <b>Ultima revisione</b>
-                    <span>{active.lastReviewed}</span>
                   </div>
                 )}
 
@@ -511,7 +643,7 @@ export default function App() {
 
         <footer>
           BESTEMMIARIO <span>·</span> ENCICLOPEDIA LINGUISTICA
-          COLLABORATIVA <span>·</span> PROTOTIPO 0.2
+          COLLABORATIVA <span>·</span> PROTOTIPO 0.3
         </footer>
       </main>
     </div>
